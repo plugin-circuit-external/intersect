@@ -1,6 +1,8 @@
 #include "PluginProcessor.h"
 #include "audio/GroupMix.h"
-#include "PluginEditor.h"
+#if ! INTERSECT_HEADLESS
+ #include "PluginEditor.h"
+#endif
 #include "AppFiles.h"
 #include "Constants.h"
 #include "PresetFile.h"
@@ -506,7 +508,7 @@ void IntersectProcessor::handleStemJobCompletionOnMessageThread()
     uiSnapshotDirty.store (true, std::memory_order_release);
 
     if (loadStateChanged)
-        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+        sessionChanged();
 }
 
 void IntersectProcessor::setPendingStateFile (const juce::File& file)
@@ -2039,33 +2041,7 @@ void IntersectProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
     }
 
-    bool loadStateChanged = applyCompletedLoad();
-    if (applyFailedLoad())
-        loadStateChanged = true;
-
-    {
-        if (getUiStatusMessage().hasExpired (juce::Time::currentTimeMillis()))
-        {
-            clearUiStatusMessage();
-            uiSnapshotDirty.store (true, std::memory_order_release);
-        }
-    }
-
-    if (loadStateChanged)
-        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
-
-    // Drain UI-thread undo snapshots before command handling
-    {
-        const auto uiScope = uiUndoFifo.read (uiUndoFifo.getNumReady());
-        for (int i = 0; i < uiScope.blockSize1; ++i)
-            undoMgr.push (uiUndoBuffer[(size_t) (uiScope.startIndex1 + i)]);
-        for (int i = 0; i < uiScope.blockSize2; ++i)
-            undoMgr.push (uiUndoBuffer[(size_t) (uiScope.startIndex2 + i)]);
-    }
-
-    drainCommands();
-    serviceSaveRequest();   // a save waiting for a consistent copy (captureSessionState)
-    applyLiveDragBoundsToSlice();
+    applyWaitingEdits();
 
     // Update max active voices from param
     voicePool.setMaxActiveVoices ((int) maxVoicesParam->load());
@@ -2178,6 +2154,42 @@ void IntersectProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // Pass through MIDI
     // (already in the buffer, no action needed)
+}
+
+void IntersectProcessor::sessionChanged()
+{
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+void IntersectProcessor::applyWaitingEdits()
+{
+    bool loadStateChanged = applyCompletedLoad();
+    if (applyFailedLoad())
+        loadStateChanged = true;
+
+    {
+        if (getUiStatusMessage().hasExpired (juce::Time::currentTimeMillis()))
+        {
+            clearUiStatusMessage();
+            uiSnapshotDirty.store (true, std::memory_order_release);
+        }
+    }
+
+    if (loadStateChanged)
+        sessionChanged();
+
+    // Drain UI-thread undo snapshots before command handling
+    {
+        const auto uiScope = uiUndoFifo.read (uiUndoFifo.getNumReady());
+        for (int i = 0; i < uiScope.blockSize1; ++i)
+            undoMgr.push (uiUndoBuffer[(size_t) (uiScope.startIndex1 + i)]);
+        for (int i = 0; i < uiScope.blockSize2; ++i)
+            undoMgr.push (uiUndoBuffer[(size_t) (uiScope.startIndex2 + i)]);
+    }
+
+    drainCommands();
+    serviceSaveRequest();   // a save waiting for a consistent copy (captureSessionState)
+    applyLiveDragBoundsToSlice();
 }
 
 // Audio thread: swaps in a finished decode, or asks for a re-decode when the device rate
@@ -2376,7 +2388,11 @@ bool IntersectProcessor::applyFailedLoad()
 
 juce::AudioProcessorEditor* IntersectProcessor::createEditor()
 {
+   #if INTERSECT_HEADLESS
+    return nullptr;
+   #else
     return new IntersectEditor (*this);
+   #endif
 }
 
 void IntersectProcessor::copyEngineState (SaveCopy& into, bool onAudioThread) noexcept
@@ -2958,7 +2974,7 @@ void IntersectProcessor::applyLoadedPreset (const PresetJobResult& job)
     if (! restoreState (job.state.getData(), (int) job.state.getSize(), options))
         return;   // restoreState reported the problem
 
-    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    sessionChanged();
 
     const auto name = job.presetFile.getFileNameWithoutExtension();
     if (job.missingSamples > 0)
@@ -3055,7 +3071,9 @@ AuditionStatus IntersectProcessor::pollAuditionStatus()
     return status;
 }
 
+#if ! INTERSECT_WEBCLAP   // wclap/module.cpp has its own
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return static_cast<juce::AudioProcessor*> (new IntersectProcessor());
 }
+#endif

@@ -100,6 +100,10 @@ GeneralSettingsPage::GeneralSettingsPage (IntersectProcessor& p, SettingsHost& h
     discordButton.onClick = [] { juce::URL ("https://discord.gg/yhNReDnQvE").launchInDefaultBrowser(); };
     coffeeButton.onClick = [] { juce::URL ("https://buymeacoffee.com/tucktuckgoose").launchInDefaultBrowser(); };
     issueButton.onClick = [this] { juce::URL (UpdateCheck::makeIssueUrl (describeEnvironment())).launchInDefaultBrowser(); };
+   #if INTERSECT_WEBCLAP
+    updateButton.setVisible (false);
+    issueButton.setVisible (false);
+   #endif
     refreshThemeColours();
 }
 
@@ -123,6 +127,9 @@ void GeneralSettingsPage::tick()
 
 void GeneralSettingsPage::updateUpdateRow()
 {
+   #if INTERSECT_WEBCLAP
+    return;   // contacts no server
+   #endif
     const auto status = processor.getUpdateChecker().getStatus();
     juce::String text, buttonText;
     bool accent = false;
@@ -197,15 +204,21 @@ void GeneralSettingsPage::layout (RowLayout& rows)
     rows.hint (scaleHint);
 
     themeDropdown.setBounds (rows.row ("Theme").removeFromLeft (200));
+   #if INTERSECT_WEBCLAP
+    rows.hint ("Themes are .intersectstyle files: open one with FILES to add it");
+   #else
     rows.hint ("Themes are .intersectstyle files in the themes folder (OPEN SETTINGS FOLDER below)");
+   #endif
 
     middleCChips.setBounds (rows.row ("Middle C").removeFromLeft (140));
     rows.hint ("The name shown for MIDI note 60 in note fields");
 
+   #if ! INTERSECT_WEBCLAP
     auto updateRow = rows.row ("Updates");
     const auto textArea = placeButtonsRight (updateRow, { &updateButton });
     texts.push_back ({ updateText, textArea.withTrimmedRight (8), updateTextIsAccent ? TextStyle::accent : TextStyle::value });
     rows.hint ("Checked on GitHub when you open settings, at most every 6 hours");
+   #endif
 
     rows.section ("Support");
     auto support = rows.row ("Community");
@@ -214,8 +227,10 @@ void GeneralSettingsPage::layout (RowLayout& rows)
     coffeeButton.setBounds (support.removeFromLeft (buttonWidthFor (coffeeButton.getButtonText(), 120)));
     rows.hint ("Questions and new releases are on the Discord");
 
+   #if ! INTERSECT_WEBCLAP   // it asks for the original's host and format
     issueButton.setBounds (rows.row ("Issues").removeFromLeft (buttonWidthFor (issueButton.getButtonText(), 120)));
     rows.hint ("Opens a bug report on GitHub with your version, OS and plugin format filled in");
+   #endif
 }
 
 UpdateCheck::IssueEnvironment GeneralSettingsPage::describeEnvironment() const
@@ -329,10 +344,14 @@ FilesSettingsPage::FilesSettingsPage (IntersectProcessor& p, SettingsHost& h)
         const auto mode = index == 1 ? Browser::DefaultFolderMode::chosenFolder : Browser::DefaultFolderMode::lastUsed;
         host.setBrowserDefaultFolderMode (mode);
         reload();
-        if (mode == Browser::DefaultFolderMode::chosenFolder && host.getBrowserDefaultFolder() == juce::File())
+        if (mode == Browser::DefaultFolderMode::chosenFolder && host.getBrowserDefaultFolder() == juce::File()
+            && ! INTERSECT_WEBCLAP)
             chooseFolder();   // nothing to open yet: ask right away
     };
 
+   #if INTERSECT_WEBCLAP
+    chooseButton.setVisible (false);   // there are only the folders the browser shows
+   #endif
     chooseButton.setTooltip ("Pick the default folder FILES opens in");
     chooseButton.onClick = [this] { chooseFolder(); };
     clearButton.setTooltip ("Forget the default folder and go back to the last folder used");
@@ -424,6 +443,11 @@ PresetsSettingsPage::PresetsSettingsPage (IntersectProcessor& p, SettingsHost& h
                                                              &chooseButton, &clearButton, &openCustomButton })
         addAndMakeVisible (*c);
 
+   #if INTERSECT_WEBCLAP
+    for (auto* c : std::initializer_list<juce::Component*> { &customField, &openDefaultButton, &chooseButton,
+                                                             &clearButton, &openCustomButton })
+        c->setVisible (false);
+   #endif
     openDefaultButton.setTooltip ("Show in the file manager");
     openDefaultButton.onClick = [this] { openFolder (processor, AppFiles::getPresetsDir(), true); };
 
@@ -484,6 +508,10 @@ void PresetsSettingsPage::layout (RowLayout& rows)
     defaultField.setBounds (placeButtonsRight (rows.row ("Default folder"), { &openDefaultButton }).withTrimmedRight (4));
     rows.hint ("SAVE stores kits here, or in the presets folder you are browsing");
 
+   #if INTERSECT_WEBCLAP
+    rows.hint ("Open a preset with FILES to add it here, right-click one to export it");
+    return;
+   #endif
     customField.setBounds (placeButtonsRight (rows.row ("Custom folder"), { &chooseButton, &clearButton, &openCustomButton })
                                .withTrimmedRight (4));
     if (customField.isMissing())

@@ -219,5 +219,5 @@ void SliceLane::mouseUp (const juce::MouseEvent&)
 
 juce::String SliceLane::getTooltip()
 {
-    return slicesAt (getMouseXYRelative().x).empty() ? juce::String() : juce::String ("Drag to export slice");
+    return slicesAt (getMouseXYRelative().x).empty() || getSliceFilesForDrag == nullptr ? juce::String() : juce::String ("Drag to export slice");
 }

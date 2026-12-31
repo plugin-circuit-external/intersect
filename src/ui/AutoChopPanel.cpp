@@ -376,7 +376,11 @@ void AutoChopPanel::startODFComputation()
     }
 
     odfThread = std::make_unique<ODFThread> (*odfBufferSnapshot, sliceStart, sliceEnd, sampleRate);
+   #if INTERSECT_WEBCLAP
+    odfThread->run();
+   #else
     odfThread->startThread (juce::Thread::Priority::background);
+   #endif
 
     // Poll for completion
     startTimer (50);

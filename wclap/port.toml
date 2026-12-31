@@ -1,0 +1,82 @@
+title = "INTERSECT"
+description = "Sampler that slices, with time stretching for every slice"
+authors = ["tucktuckg00se"]
+license = "GPL-3.0-only"
+notice = "It is not an official build."
+
+[upstream]
+repository = "https://github.com/tucktuckg00se/INTERSECT"
+commit = "abc40c4bb30a0bccf9a42854b6ae77251637acd5"
+changes = "Built for WebAssembly since 2026-12-31: editor and engine separated, sessions and presets carry their samples, stem separation, Import from URL, REX2 files, the update check and two themes removed."
+
+[[component]]
+name = "Signalsmith Stretch"
+license = "MIT"
+url = "https://github.com/Signalsmith-Audio/signalsmith-stretch"
+paths = ["signalsmith-stretch"]
+notice = ["signalsmith-stretch/LICENSE.txt"]
+
+[[component]]
+name = "Signalsmith Linear"
+license = "MIT"
+url = "https://github.com/Signalsmith-Audio/linear"
+paths = ["signalsmith-linear"]
+notice = ["signalsmith-linear/LICENSE.txt"]
+
+[[component]]
+name = "Bungee"
+license = "MPL-2.0"
+url = "https://github.com/bungee-audio-stretch/bungee"
+paths = ["bungee/bungee", "bungee/src"]
+notice = ["bungee/LICENSE"]
+
+[[component]]
+name = "Eigen"
+license = "MPL-2.0"
+url = "https://gitlab.com/libeigen/eigen"
+paths = ["bungee/submodules/eigen/Eigen"]
+notice = ["bungee/submodules/eigen/COPYING.MPL2"]
+
+[[component]]
+name = "PFFFT and FFTPACK"
+license = "LicenseRef-FFTPACK"
+url = "https://bitbucket.org/jpommier/pffft"
+paths = ["bungee/submodules/pffft"]
+notice = ["bungee/submodules/pffft/pffft.h"]
+
+[[component]]
+name = "Inter"
+kind = "font"
+license = "OFL-1.1"
+url = "https://github.com/rsms/inter"
+revision = "4.001"
+copyright = ["Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)"]
+paths = ["src/ui/fonts/Inter_24pt-Regular.ttf", "src/ui/fonts/Inter_24pt-Bold.ttf"]
+notice = ["kit:licenses/fonts/OFL-1.1.txt"]
+
+[[component]]
+name = "Koda (colours of the theme koda)"
+kind = "artwork"
+license = "MIT"
+url = "https://github.com/oskarnurm/koda.nvim"
+copyright = ["Copyright (c) 2026 Karl Oskar Joosep Nurm"]
+paths = ["themes/koda.intersectstyle"]
+notice = ["kit:licenses/MIT.txt"]
+
+[[component]]
+name = "Open Color (colours of the theme oc)"
+kind = "artwork"
+license = "MIT"
+url = "https://github.com/yeun/open-color"
+copyright = ["Copyright (c) 2016 heeyeun"]
+paths = ["themes/oc.intersectstyle"]
+notice = ["kit:licenses/MIT.txt"]
+
+[[component]]
+name = "Rosé Pine (colours of the theme rose-pine)"
+kind = "artwork"
+license = "MIT"
+url = "https://github.com/rose-pine/rose-pine-theme"
+copyright = ["Copyright (c) 2023 Rosé Pine"]
+paths = ["themes/rose-pine.intersectstyle"]
+notice = ["kit:licenses/MIT.txt"]

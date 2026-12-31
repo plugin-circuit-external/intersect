@@ -290,7 +290,7 @@ void IntersectProcessor::drainCommands()
         uiSnapshotDirty.store (true, std::memory_order_release);
 
     if (handledAny || dropped > 0)
-        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+        sessionChanged();
 }
 
 void IntersectProcessor::applyLiveDragBoundsToSlice()

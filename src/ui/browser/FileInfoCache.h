@@ -42,7 +42,9 @@ public:
 
     FileInfoCache() : juce::Thread ("intersect-browser-info")
     {
+       #if ! INTERSECT_WEBCLAP
         startThread (juce::Thread::Priority::low);
+       #endif
     }
 
     ~FileInfoCache() override
@@ -68,6 +70,13 @@ public:
             return;
 
         requested.insert (key);
+       #if INTERSECT_WEBCLAP
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        results.emplace_back (key, readInfo (formats, file));
+        triggerAsyncUpdate();
+        return;
+       #endif
         {
             const juce::ScopedLock sl (lock);
             pending.push_back (file);

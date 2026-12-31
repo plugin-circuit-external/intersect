@@ -3,10 +3,23 @@
 #include "../FullViewBar.h"
 #include "DirectoryListing.h"
 #include "../../AppFiles.h"
+#if INTERSECT_WEBCLAP
+ #include "page_files.h"
+#endif
 #include <algorithm>
 
 namespace
 {
+juce::File homeFolder()
+{
+   #if INTERSECT_WEBCLAP
+    AppFiles::getSamplesDir().createDirectory();
+    return AppFiles::getSamplesDir();
+   #else
+    return juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+   #endif
+}
+
 constexpr int kPlacesW = 168;
 constexpr int kPreviewW = 226;
 constexpr int kToolbarRowH = 20;
@@ -100,11 +113,13 @@ BrowserView::BrowserView()
     addAndMakeVisible (searchEditor);
 
     breadcrumb.onNavigate = [this] (const juce::File& dir) { navigateTo (dir); };
+   #if ! INTERSECT_WEBCLAP
     breadcrumb.onUrlEntered = [this] (const juce::String& url)
     {
         if (onImportUrlRequested != nullptr)
             onImportUrlRequested (url);
     };
+   #endif
 
     places.onPlaceChosen = [this] (const juce::File& dir) { navigateTo (dir); };
     places.onBookmarksChanged = [this]
@@ -164,7 +179,7 @@ BrowserView::BrowserView()
     searcher.onComplete = [this] (const DirectorySearch::Result& result) { applySearchResults (result); };
 
     refreshThemeColours();
-    setStartFolder (juce::File::getSpecialLocation (juce::File::userHomeDirectory));
+    setStartFolder (homeFolder());
 }
 
 BrowserView::~BrowserView()
@@ -178,7 +193,7 @@ BrowserView::~BrowserView()
 
 void BrowserView::setStartFolder (const juce::File& dir)
 {
-    const auto start = dir.isDirectory() ? dir : juce::File::getSpecialLocation (juce::File::userHomeDirectory);
+    const auto start = dir.isDirectory() ? dir : homeFolder();
     history.clear();
     historyIndex = -1;
     navigateTo (start);
@@ -619,7 +634,9 @@ void BrowserView::showRowMenu (const Browser::FileRow& row, juce::Point<int> scr
             menu.addItem (kMenuRename, "Rename");
             menu.addSeparator();
             menu.addItem (kMenuExport, "Export...");
+           #if ! INTERSECT_WEBCLAP   // every preset has them there
             menu.addItem (kMenuExportWithSamples, "Export with Samples...");
+           #endif
             break;
         case Browser::FileKind::directory:
             menu.addItem (kMenuOpenFolder, "Open");
@@ -630,8 +647,10 @@ void BrowserView::showRowMenu (const Browser::FileRow& row, juce::Point<int> scr
         case Browser::FileKind::other:
             return;
     }
+   #if ! INTERSECT_WEBCLAP
     menu.addSeparator();
     menu.addItem (kMenuReveal, "Show in File Manager");
+   #endif
 
     menu.showMenuAsync (IntersectLookAndFeel::makeEditorMenuOptions (*this)
                             .withTargetScreenArea (juce::Rectangle<int> (screenPos.x, screenPos.y, 1, 1)),
@@ -667,8 +686,10 @@ void BrowserView::showOpenMenu()
     menu.setLookAndFeel (&getLookAndFeel());
     menu.addItem (kMenuOpenFiles, "Open Files...");
     menu.addItem (kMenuOpenFolderDialog, "Open Folder...");
+   #if ! INTERSECT_WEBCLAP
     menu.addSeparator();
     menu.addItem (kMenuImportUrl, "Import from URL...");
+   #endif
 
     menu.showMenuAsync (IntersectLookAndFeel::makeEditorMenuOptions (*this).withTargetComponent (&openButton),
         [safe = juce::Component::SafePointer<BrowserView> (this)] (int result)
@@ -694,7 +715,11 @@ void BrowserView::openFolderDialog()
             if (safe == nullptr)
                 return;
 
+           #if INTERSECT_WEBCLAP
+            const auto dir = PageFiles::keepFolder (chooser.getResult());
+           #else
             const auto dir = chooser.getResult();
+           #endif
             if (dir.isDirectory())
             {
                 safe->navigateTo (dir);

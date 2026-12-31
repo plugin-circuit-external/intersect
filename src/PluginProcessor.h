@@ -26,6 +26,7 @@
 #include "UpdateCheck.h"
 #include "audio/StemSeparationJob.h"
 #include "audio/AuditionPlayer.h"
+#include "WorkerPool.h"
 #include "UndoManager.h"
 #include "params/ParamFields.h"
 #include "params/SampleParams.h"
@@ -170,33 +171,35 @@ public:
         int sliceIdx = -1;
     };
 
-    void pushCommand (Command cmd);
-    bool enqueueUiUndoSnapshot();
+    // The edits an editor makes are virtual: in the WebAssembly build the editor runs apart from the
+    // engine and hands them over (wclap/).
+    virtual void pushCommand (Command cmd);
+    virtual bool enqueueUiUndoSnapshot();
 
     std::atomic<bool> pendingEndGesture { false };
 
     void loadFileAsync (const juce::File& file);
     /** `importRexSlices` false: appended REX2 files don't bring their embedded slices (Duplicate
         sample copies the source's slices instead). */
-    void loadFilesAsync (const std::vector<juce::File>& files, bool append, bool importRexSlices = true);
+    virtual void loadFilesAsync (const std::vector<juce::File>& files, bool append, bool importRexSlices = true);
     // ADD: appends existing audio files to the session (or loads them into an empty one) as one
     // undo step. Message thread. Here rather than in the editor so a URL import that finishes
     // while the editor is closed still lands in the kit.
     void addFilesToKit (const std::vector<juce::File>& files);
     // Points session samples at new files (sampleId -> file) and reloads the kit with the same
     // ids, so params, stem metadata and slices are kept. Message thread; takes one undo step.
-    void relinkSessionSamplesAsync (const std::vector<std::pair<int, juce::File>>& relinks);
-    void reorderSessionSampleAsync (int sourceSampleId, int targetIndex);
+    virtual void relinkSessionSamplesAsync (const std::vector<std::pair<int, juce::File>>& relinks);
+    virtual void reorderSessionSampleAsync (int sourceSampleId, int targetIndex);
     void deleteSessionSampleAsync (int sampleId);
     /** Adds the sample's file to the kit again with its settings and a copy of its slices (a group
         member: the group's slices and settings), on new keys. One undo step. Message thread. */
-    void duplicateSessionSampleAsync (int sampleId);
+    virtual void duplicateSessionSampleAsync (int sampleId);
     /** Adds finished stems to the kit: each remembers its source and starts with its settings. With
         `asGroup` and two or more stems, they become a group with a copy of the source's slices. */
     void addStemsToKit (int sourceSampleId, const std::vector<juce::File>& files,
                         const std::vector<juce::String>& names, bool asGroup);
     /** Removes several session samples as one step (a whole group). Message thread. */
-    void deleteSessionSamplesAsync (const std::vector<int>& sampleIds);
+    virtual void deleteSessionSamplesAsync (const std::vector<int>& sampleIds);
     void startStemSeparation (int sampleId,
                               const StemModelId& modelId,
                               const StemSelection& stemSelection,
@@ -274,8 +277,8 @@ public:
 
     // Built-in presets (.intersectpreset): a full kit (samples, slices, parameters) as a file.
     // Message thread only. File work runs on fileLoadPool; results land via handleAsyncUpdate.
-    void savePresetAsync (const juce::File& destination, bool embedSamples);
-    void loadPresetAsync (const juce::File& presetFile);
+    virtual void savePresetAsync (const juce::File& destination, bool embedSamples);
+    virtual void loadPresetAsync (const juce::File& presetFile);
     /** Copies a preset file elsewhere; with embedSamples the copy carries every sample it can find. */
     void exportPresetAsync (const juce::File& source, const juce::File& destination, bool embedSamples);
     // Bumped each time a preset save finishes successfully, so the editor can reveal the file.
@@ -285,13 +288,13 @@ public:
     // Browser audition: previews a file on the main output without touching the kit.
     // Message thread only. Decoding runs on auditionPool; playback is mixed in processBlock.
     /** Plays the file from the start (decoding it first unless it is the loaded clip). */
-    void auditionFileAsync (const juce::File& file);
-    void pauseAudition()  { auditionPlayer.pause(); }
-    void resumeAudition() { auditionPlayer.resume(); }
-    void stopAudition();
-    void setAuditionGainDb (float db) { auditionPlayer.setGainDb (db); }
+    virtual void auditionFileAsync (const juce::File& file);
+    virtual void pauseAudition()  { auditionPlayer.pause(); }
+    virtual void resumeAudition() { auditionPlayer.resume(); }
+    virtual void stopAudition();
+    virtual void setAuditionGainDb (float db) { auditionPlayer.setGainDb (db); }
     /** Current audition state for the browser. Also frees clips the audio thread has let go of. */
-    AuditionStatus pollAuditionStatus();
+    virtual AuditionStatus pollAuditionStatus();
 
     // Header status text. Sized well past 255 bytes so ONNX Runtime / GPU errors
     // (which embed long build paths) are not cut off when copied.
@@ -472,7 +475,7 @@ public:
         return (SampleAvailabilityState) sampleAvailability.load (std::memory_order_relaxed);
     }
 
-private:
+protected:
     struct FailedLoadResult
     {
         int token = 0;
@@ -634,8 +637,12 @@ private:
     void updateSampleMissingState();
     void deselectParkedSlice();
     bool isPlaceholderSample (int sampleId) const;
-    void setUiStatusMessage (const juce::String& text, bool isWarning,
-                             UiStatusMessage::Source source = UiStatusMessage::Source::generic);
+    virtual void setUiStatusMessage (const juce::String& text, bool isWarning,
+                                     UiStatusMessage::Source source = UiStatusMessage::Source::generic);
+    /** Something changed that is saved with the session but isn't a parameter. Any thread. */
+    virtual void sessionChanged();
+    /** Audio thread, at the start of a block: finished loads, undo steps, commands and drags. */
+    void applyWaitingEdits();
     void setUiStatusMessage (const StatusText& text,
                              bool isWarning,
                              UiStatusMessage::Source source = UiStatusMessage::Source::generic);
@@ -799,7 +806,7 @@ private:
     uint32_t presetSaveVersion = 0;                      // message thread only
     juce::File lastSavedPresetFile;                      // message thread only
 
-    juce::ThreadPool fileLoadPool { 1 };
+    WorkerPool fileLoadPool { 1 };
 
     // Audition. The player is read by the audio thread; the rest is message-thread state plus the
     // decode result handed over under auditionLock. auditionPool is declared after them so its
@@ -816,7 +823,7 @@ private:
     AuditionStatus::State auditionPendingState = AuditionStatus::State::idle; // decoding/failed, message thread
     juce::CriticalSection auditionLock;
     std::optional<AuditionJobResult> completedAudition;                 // guarded by auditionLock
-    juce::ThreadPool auditionPool { 1 };
+    WorkerPool auditionPool { 1 };
     std::atomic<int> nextLoadToken { 0 };
     std::atomic<int> nextSessionSampleId { 0 };
     std::atomic<int> latestLoadToken { 0 };

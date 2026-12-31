@@ -68,6 +68,14 @@ void Breadcrumb::rebuildSegments()
             break;
         }
 
+       #if INTERSECT_WEBCLAP
+        if (dir == AppFiles::getSamplesDir())
+        {
+            reversed.push_back ({ "Samples", dir, {} });
+            break;
+        }
+       #endif
+
         auto label = dir.getFileName();
         if (label.isEmpty())
             label = dir.getFullPathName();   // filesystem root, e.g. "/" or "C:\"

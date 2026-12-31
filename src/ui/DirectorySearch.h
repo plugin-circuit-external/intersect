@@ -62,6 +62,9 @@ private:
     };
 
     void run() override;
+    void answerRequests();
+    /** Has the worker answer what is waiting (or does it here, without threads). */
+    void wake();
     void handleAsyncUpdate() override;
     /** True when folder is the indexed root or inside it. */
     static bool isInside (const juce::File& folder, const juce::File& root);

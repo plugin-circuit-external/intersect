@@ -1,8 +1,11 @@
 #include "DirectorySearch.h"
+#include "../AppFiles.h"
 
 DirectorySearch::DirectorySearch() : juce::Thread ("intersect-browser-search")
 {
+   #if ! INTERSECT_WEBCLAP
     startThread();
+   #endif
 }
 
 DirectorySearch::~DirectorySearch()
@@ -23,7 +26,7 @@ void DirectorySearch::search (const juce::File& folder, const juce::String& quer
         pending = { folder, query, rebuildIndex || keepRebuild, keepDrop };
         hasPending = true;
     }
-    notify();
+    wake();
 }
 
 void DirectorySearch::cancel()
@@ -33,7 +36,7 @@ void DirectorySearch::cancel()
         pending = { {}, {}, false, true };
         hasPending = true;
     }
-    notify();
+    wake();
 }
 
 bool DirectorySearch::isInside (const juce::File& folder, const juce::File& root)
@@ -52,86 +55,99 @@ bool DirectorySearch::indexingSuperseded (const juce::File& root) const
     return hasPending && (pending.dropIndex || pending.rebuild || ! isInside (pending.folder, root));
 }
 
+void DirectorySearch::wake()
+{
+   #if INTERSECT_WEBCLAP
+    answerRequests();
+   #else
+    notify();
+   #endif
+}
+
 void DirectorySearch::run()
 {
     while (! threadShouldExit())
     {
         wait (-1.0);
+        answerRequests();
+    }
+}
 
-        for (;;)
+void DirectorySearch::answerRequests()
+{
+    for (;;)
+    {
+        if (threadShouldExit())
+            return;
+
+        Request request;
         {
-            if (threadShouldExit())
-                return;
+            const juce::ScopedLock sl (lock);
+            if (! hasPending)
+                break;
+            request = pending;
+            pending = {};
+            hasPending = false;
+        }
 
-            Request request;
+        if (request.dropIndex)
+        {
+            index = {};   // frees the memory; the next search re-reads the disk
+            filter = {};
+            filterQuery.clear();
+            indexReady = false;
+        }
+
+        if (request.query.isEmpty() || ! request.folder.isDirectory())
+            continue;   // nothing to deliver for an empty/invalid request
+
+        // The index must hold the folder being viewed. Going above where the search started,
+        // jumping elsewhere, or opening a folder the walk didn't enter (past the size limit, a
+        // link to somewhere already searched) reads that folder's tree instead.
+        if (request.rebuild || ! indexReady || index.findFolder (request.folder) < 0)
+        {
+            filter = {};
+            filterQuery.clear();
+            indexReady = Browser::buildIndex (index, request.folder, isListedFile,
+                                              [this, root = request.folder] { return indexingSuperseded (root); });
+            if (! indexReady)
             {
-                const juce::ScopedLock sl (lock);
-                if (! hasPending)
-                    break;
+                index = {};
+                continue;   // superseded or exiting: pick up the newest request
+            }
+
+            // Browsing or typing went on during the walk: answer the newest request instead.
+            const juce::ScopedLock sl (lock);
+            if (hasPending && ! pending.dropIndex && ! pending.rebuild && pending.query.isNotEmpty()
+                && index.findFolder (pending.folder) >= 0)
+            {
                 request = pending;
                 pending = {};
                 hasPending = false;
             }
-
-            if (request.dropIndex)
-            {
-                index = {};   // frees the memory; the next search re-reads the disk
-                filter = {};
-                filterQuery.clear();
-                indexReady = false;
-            }
-
-            if (request.query.isEmpty() || ! request.folder.isDirectory())
-                continue;   // nothing to deliver for an empty/invalid request
-
-            // The index must hold the folder being viewed. Going above where the search started,
-            // jumping elsewhere, or opening a folder the walk didn't enter (past the size limit, a
-            // link to somewhere already searched) reads that folder's tree instead.
-            if (request.rebuild || ! indexReady || index.findFolder (request.folder) < 0)
-            {
-                filter = {};
-                filterQuery.clear();
-                indexReady = Browser::buildIndex (index, request.folder, isListedFile,
-                                                  [this, root = request.folder] { return indexingSuperseded (root); });
-                if (! indexReady)
-                {
-                    index = {};
-                    continue;   // superseded or exiting: pick up the newest request
-                }
-
-                // Browsing or typing went on during the walk: answer the newest request instead.
-                const juce::ScopedLock sl (lock);
-                if (hasPending && ! pending.dropIndex && ! pending.rebuild && pending.query.isNotEmpty()
-                    && index.findFolder (pending.folder) >= 0)
-                {
-                    request = pending;
-                    pending = {};
-                    hasPending = false;
-                }
-            }
-
-            if (request.query != filterQuery)
-            {
-                filter = Browser::applyQuery (index, Browser::parseQuery (request.query));
-                filterQuery = request.query;
-            }
-
-            auto view = Browser::folderView (index, filter, request.folder);
-
-            Result result;
-            result.query = request.query;
-            result.folder = request.folder;
-            result.rows = std::move (view.rows);
-            result.totalMatches = view.totalMatches;
-            result.incomplete = index.truncated || ! view.inIndex;
-
-            {
-                const juce::ScopedLock sl (lock);
-                pendingResult = std::move (result);
-                hasPendingResult = true;
-            }
-            triggerAsyncUpdate();
         }
+
+        if (request.query != filterQuery)
+        {
+            filter = Browser::applyQuery (index, Browser::parseQuery (request.query));
+            filterQuery = request.query;
+        }
+
+        auto view = Browser::folderView (index, filter, request.folder);
+
+        Result result;
+        result.query = request.query;
+        result.folder = request.folder;
+        result.rows = std::move (view.rows);
+        result.totalMatches = view.totalMatches;
+        result.incomplete = index.truncated || ! view.inIndex;
+
+        {
+            const juce::ScopedLock sl (lock);
+            pendingResult = std::move (result);
+            hasPendingResult = true;
+        }
+        triggerAsyncUpdate();
     }
 }
 

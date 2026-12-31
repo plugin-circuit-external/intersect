@@ -24,6 +24,9 @@ juce::String folderLabel (const juce::File& dir)
 // Standard user folders are listed under LOCATIONS, so they are skipped under DRIVES.
 std::vector<std::pair<juce::String, juce::File>> standardLocations()
 {
+   #if INTERSECT_WEBCLAP
+    return { { "Samples", AppFiles::getSamplesDir() } };
+   #endif
     const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
     std::vector<std::pair<juce::String, juce::File>> locations {
         { "Home", home },
@@ -189,6 +192,7 @@ void PlacesList::rebuild()
                 addPlace (Kind::recent, folderLabel (juce::File (path)), juce::File (path));
     }
 
+   #if ! INTERSECT_WEBCLAP
     addSection ("Drives");
     auto addDrive = [this, &locations] (const juce::String& label, const juce::File& root)
     {
@@ -228,6 +232,7 @@ void PlacesList::rebuild()
                                                             juce::File::FollowSymlinks::no))
             addDrive (volume.getFileName(), volume);
     }
+   #endif
    #endif
 
     list.updateContent();

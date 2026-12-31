@@ -86,7 +86,14 @@ std::shared_ptr<const AuditionClip> AuditionClip::decode (const juce::File& file
     if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0)
         return nullptr;
 
+   #if INTERSECT_WEBCLAP
+    // Memory ends at 2 GB, and a header may claim any rate: no more than the clip at the target rate has.
+    if (targetSampleRate > reader->sampleRate * 64.0)
+        return nullptr;
+    const auto maxFrames = (juce::int64) (maxSeconds * juce::jmin (reader->sampleRate, 192000.0));
+   #else
     const auto maxFrames = (juce::int64) (maxSeconds * reader->sampleRate);
+   #endif
     const bool truncated = reader->lengthInSamples > maxFrames;
     const int numFrames = (int) juce::jmin (reader->lengthInSamples, maxFrames);
     const int numChannels = juce::jlimit (1, 2, (int) reader->numChannels);

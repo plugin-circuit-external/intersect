@@ -96,6 +96,22 @@ std::unique_ptr<SampleData::DecodedSample> SampleData::decodeFromFiles (const st
     std::vector<DecodedRegion> regions;
     regions.reserve (files.size());
 
+   #if INTERSECT_WEBCLAP
+    // Memory ends at 2 GB, and running out of it ends the plugin. A header may claim any length.
+    static constexpr juce::int64 kMaxKitFrames = 32 << 20;   // 12 minutes at 48 kHz
+    const auto fitsInMemory = [&regions] (const juce::AudioFormatReader& reader, double rate)
+    {
+        const double sourceRate = reader.sampleRate > 0.0 ? reader.sampleRate : 44100.0;
+        const double stretch = juce::jmax (1.0, rate / sourceRate) * juce::jmax (1.0, reader.numChannels / 2.0);
+        double frames = (double) reader.lengthInSamples * stretch;
+        for (const auto& region : regions)
+            frames += region.meta.numFrames;
+        return frames <= (double) kMaxKitFrames;
+    };
+   #else
+    const auto fitsInMemory = [] (const juce::AudioFormatReader&, double) { return true; };
+   #endif
+
     // Placeholders are sized once every real file is decoded, so frame positions are
     // assigned in a second pass below.
     auto addPlaceholder = [&regions] (const juce::File& file, int sampleId, SessionSample::Availability availability)
@@ -172,7 +188,7 @@ std::unique_ptr<SampleData::DecodedSample> SampleData::decodeFromFiles (const st
         }
 
         std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file));
-        if (reader == nullptr || reader->lengthInSamples <= 0)
+        if (reader == nullptr || reader->lengthInSamples <= 0 || ! fitsInMemory (*reader, projectSampleRate))
         {
             addPlaceholder (file, sampleId, SessionSample::Availability::unreadable);
             continue;
@@ -251,10 +267,15 @@ std::unique_ptr<SampleData::DecodedSample> SampleData::decodeFromFiles (const st
             }
         }
 
-        const int placeholderFrames = loadedCount > 0
+        int placeholderFrames = loadedCount > 0
             ? juce::jlimit ((int) targetSampleRate, (int) (targetSampleRate * 10.0),
                             (int) (loadedFrames / loadedCount))
             : (int) (targetSampleRate * 2.0);
+       #if INTERSECT_WEBCLAP
+        if (const auto missing = (juce::int64) regions.size() - loadedCount; missing > 0)
+            placeholderFrames = (int) juce::jlimit ((juce::int64) 1024, (juce::int64) placeholderFrames,
+                                                    (kMaxKitFrames - loadedFrames) / missing);
+       #endif
 
         for (auto& region : regions)
         {

@@ -1,5 +1,8 @@
 #include "PluginEditor.h"
 #include "AppFiles.h"
+#if INTERSECT_WEBCLAP
+ #include "page_files.h"
+#endif
 #include <algorithm>
 #include <cmath>
 
@@ -325,6 +328,7 @@ bool IntersectEditor::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
+   #if ! INTERSECT_WEBCLAP
     // Cmd/Ctrl+V with a link on the clipboard opens Import from URL with it. A focused text field
     // gets the paste first, so this only sees pastes nothing else wanted.
     if (code == 'V' && mods.isCommandDown() && ! mods.isShiftDown() && ! mods.isAltDown())
@@ -335,6 +339,7 @@ bool IntersectEditor::keyPressed (const juce::KeyPress& key)
         showUrlImport (clipboard);
         return true;
     }
+   #endif
 
     // Ignore other Command/Alt combos and let host/OS handle them.
     if (mods.isCommandDown() || mods.isAltDown())
@@ -583,8 +588,10 @@ void IntersectEditor::setSettingsVisible (bool shouldBeVisible)
 
     if (settingsVisible)
     {
+       #if ! INTERSECT_WEBCLAP
         // Opening settings is the only time INTERSECT asks GitHub for a newer release (at most every 6 h).
         processor.getUpdateChecker().checkIfStale (JucePlugin_VersionString, false);
+       #endif
         settingsView.reloadActivePage();
         settingsView.setVisible (true);
         settingsView.toFront (false);
@@ -775,7 +782,11 @@ void IntersectEditor::openFileDialog()
     openChooser = std::make_unique<juce::FileChooser> (
         "Open Audio or Preset",
         browser.getCurrentFolder(),
+       #if INTERSECT_WEBCLAP
+        "*.wav;*.ogg;*.aiff;*.aif;*.flac;*.mp3;*.intersectstyle;*" + juce::String (AppFiles::kPresetExtension));
+       #else
         "*.wav;*.ogg;*.aiff;*.aif;*.flac;*.mp3;*.rx2;*" + juce::String (AppFiles::kPresetExtension));
+       #endif
 
     openChooser->launchAsync (juce::FileBrowserComponent::openMode
                                   | juce::FileBrowserComponent::canSelectFiles
@@ -786,7 +797,13 @@ void IntersectEditor::openFileDialog()
             if (results.isEmpty())
                 return;
 
+           #if INTERSECT_WEBCLAP
+            const auto files = PageFiles::keep (results, processor);
+            if (files.empty())
+                return;
+           #else
             std::vector<juce::File> files (results.begin(), results.end());
+           #endif
             browser.revealFile (files.front());
             if (browser.isRelinking())
             {

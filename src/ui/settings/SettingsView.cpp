@@ -27,9 +27,13 @@ SettingsView::SettingsView (IntersectProcessor& p, SettingsHost& host)
     add ("General", std::make_unique<GeneralSettingsPage> (p, host));
     add ("MIDI",    std::make_unique<MidiSettingsPage> (p, host));
     add ("Files",   std::make_unique<FilesSettingsPage> (p, host));
+   #if ! INTERSECT_WEBCLAP
     add ("URL Import", std::make_unique<UrlImportSettingsPage> (p, host));
+   #endif
     add ("Presets", std::make_unique<PresetsSettingsPage> (p, host));
+   #if ! INTERSECT_WEBCLAP
     add ("Stems",   std::make_unique<StemSettingsPage> (p, host));
+   #endif
 
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (8);
@@ -53,7 +57,9 @@ SettingsView::SettingsView (IntersectProcessor& p, SettingsHost& host)
         else
             processor.showTransientStatusMessage ("Couldn't create " + dir.getFullPathName(), true);
     };
+   #if ! INTERSECT_WEBCLAP   // the folder is in the page's memory
     addAndMakeVisible (openFolderButton);
+   #endif
 
     // No reload here: the editor is still being constructed. The page loads when the view opens.
     viewport.setViewedComponent (categories.front().page.get(), false);

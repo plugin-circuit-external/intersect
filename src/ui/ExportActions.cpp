@@ -10,17 +10,23 @@
 
 void ExportActions::attach (SampleLane& lane)
 {
+   #if ! INTERSECT_WEBCLAP   // a page can't start a drag with files
     lane.getAudioFilesForDrag = [this] (int sampleId) { return audioFilesForDrag (sampleId); };
-    lane.onAudioSaveRequested = [this] (int sampleId) { saveAudio (sampleId); };
     lane.getSliceFilesForDrag = [this] (int sampleId) { return sliceFilesForDrag (sampleId); };
-    lane.onSlicesSaveRequested = [this] (int sampleId) { saveSlices (sampleId); };
     lane.getMidiFileForDrag = [this] (int sampleId) { return midiFileForDrag (sampleId); };
+   #endif
+    lane.onAudioSaveRequested = [this] (int sampleId) { saveAudio (sampleId); };
+    lane.onSlicesSaveRequested = [this] (int sampleId) { saveSlices (sampleId); };
     lane.onMidiSaveRequested = [this] (int sampleId) { saveMidi (sampleId); };
 }
 
 void ExportActions::attach (SliceLane& lane)
 {
+   #if ! INTERSECT_WEBCLAP
     lane.getSliceFilesForDrag = [this] (int sliceIdx) { return oneSliceFilesForDrag (sliceIdx); };
+   #else
+    juce::ignoreUnused (lane);
+   #endif
 }
 
 // --- Names and folders ----------------------------------------------------------------------
@@ -58,6 +64,30 @@ juce::File ExportActions::startFolder() const
 void ExportActions::chooseNewFolder (const juce::String& title, const juce::String& folderName,
                                      std::function<void (const juce::File& folder)> save)
 {
+   #if INTERSECT_WEBCLAP
+    const auto work = tempFolder ("export");
+    chooser = std::make_unique<juce::FileChooser> (title, work.getChildFile (folderName + ".zip"), "*.zip");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
+        [this, work, folderName, save = std::move (save)] (const juce::FileChooser& fc)
+        {
+            const auto target = fc.getResult();
+            const auto folder = work.getChildFile (folderName);
+            if (target == juce::File() || ! folder.createDirectory().wasOk())
+                return;
+
+            save (folder);
+            juce::ZipFile::Builder zip;
+            for (const auto& file : folder.findChildFiles (juce::File::findFiles, false))
+                zip.addFile (file, 6);
+            {
+                juce::FileOutputStream out (target);
+                if (! out.openedOk() || ! zip.writeToStream (out, nullptr))
+                    processor.showTransientStatusMessage ("Couldn't write " + AppFiles::displayPath (target), true);
+            }
+            work.deleteRecursively();
+        });
+    return;
+   #endif
     chooser = std::make_unique<juce::FileChooser> (title, startFolder());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
         [this, folderName, save = std::move (save)] (const juce::FileChooser& fc)
@@ -169,14 +199,14 @@ void ExportActions::saveAudio (int sampleId)
                                                                                      file.getFileExtension(), true);
                                  if (! file.copyFileTo (target))
                                  {
-                                     processor.showTransientStatusMessage ("Couldn't write " + target.getFullPathName(), true);
+                                     processor.showTransientStatusMessage ("Couldn't write " + AppFiles::displayPath (target), true);
                                      return;
                                  }
                              }
                              const juce::String noun = stems ? "stem" : "file";
                              processor.showTransientStatusMessage ("Saved " + juce::String (files.size()) + " " + noun
                                                                        + (files.size() == 1 ? "" : "s") + " to "
-                                                                       + folder.getFullPathName(), false);
+                                                                       + AppFiles::displayPath (folder), false);
                          });
         return;
     }
@@ -205,9 +235,9 @@ void ExportActions::saveAudio (int sampleId)
                 return;
             }
             if (source.copyFileTo (file))
-                processor.showTransientStatusMessage ("Audio saved to " + file.getFullPathName(), false);
+                processor.showTransientStatusMessage ("Audio saved to " + AppFiles::displayPath (file), false);
             else
-                processor.showTransientStatusMessage ("Couldn't write " + file.getFullPathName(), true);
+                processor.showTransientStatusMessage ("Couldn't write " + AppFiles::displayPath (file), true);
         });
 }
 
@@ -256,7 +286,7 @@ juce::Array<juce::File> ExportActions::writeSlices (const juce::File& folder, in
 
     auto written = KitExport::writeSliceFiles (folder, files, *sampleSnap);
     if (written.isEmpty())
-        processor.showTransientStatusMessage ("Couldn't write the slices to " + folder.getFullPathName(), true);
+        processor.showTransientStatusMessage ("Couldn't write the slices to " + AppFiles::displayPath (folder), true);
     return written;
 }
 
@@ -307,7 +337,7 @@ void ExportActions::saveSlices (int sampleId)
                          const juce::String noun = group ? "file" : "slice";   // a group: one per member
                          processor.showTransientStatusMessage ("Saved " + juce::String (files.size()) + " " + noun
                                                                    + (files.size() == 1 ? "" : "s") + " to "
-                                                                   + folder.getFullPathName(), false);
+                                                                   + AppFiles::displayPath (folder), false);
                      });
 }
 
@@ -371,8 +401,8 @@ void ExportActions::saveMidi (int sampleId)
 
             lastExportFolder = file.getParentDirectory();
             if (writeMidi (file, sampleId))
-                processor.showTransientStatusMessage ("MIDI saved to " + file.getFullPathName(), false);
+                processor.showTransientStatusMessage ("MIDI saved to " + AppFiles::displayPath (file), false);
             else
-                processor.showTransientStatusMessage ("Couldn't write " + file.getFullPathName(), true);
+                processor.showTransientStatusMessage ("Couldn't write " + AppFiles::displayPath (file), true);
         });
 }

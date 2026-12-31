@@ -19,6 +19,14 @@ public:
     void stop (VoicePool& voicePool, SliceManager& sliceMgr);
     int  onNote (int note, VoicePool& voicePool, SliceManager& sliceMgr);
 
+    /** For an editor that runs apart from the engine and only shows it (wclap/). */
+    void showState (bool isActiveNow, bool isPlayingNow, int position)
+    {
+        active = isActiveNow;
+        playing = isPlayingNow;
+        chopPos = position;
+    }
+
     static int getPreviewVoiceIndex() { return VoicePool::kPreviewVoiceIndex; }
 
 private:

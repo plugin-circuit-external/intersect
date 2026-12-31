@@ -107,8 +107,9 @@ void SampleLane::layoutChips (VisibleSample& v, int laneHeight)
 
     auto& tool = v.isGroup ? v.mixBounds : v.stemsBounds;   // CANCEL takes STEMS' place while it runs
     tool = chipEndingAt (v.x2 - 3 - deleteW - groupGap, chipW);
-    const int exportsRight = tool.getX() - groupGap;
-    tool = tool.getIntersection (inner);
+    const bool hasTool = v.isGroup || ! INTERSECT_WEBCLAP;   // no stem separation there
+    const int exportsRight = hasTool ? tool.getX() - groupGap : tool.getRight();
+    tool = hasTool ? tool.getIntersection (inner) : juce::Rectangle<int>();
     if (v.jobRunning)
         return;
 
