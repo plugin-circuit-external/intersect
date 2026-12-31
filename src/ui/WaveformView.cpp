@@ -86,7 +86,7 @@ juce::Rectangle<float> makeLoopHandleBounds (int x, bool isLeft, bool highlighte
 
 juce::String getEmptyWaveformPrompt()
 {
-    return Intersect::LinuxDesktopSupport::shouldUseWaylandDndFallbackMessaging()
+    return INTERSECT_WEBCLAP || Intersect::LinuxDesktopSupport::shouldUseWaylandDndFallbackMessaging()
         ? "OPEN FILES TO LOAD AUDIO"
         : "DROP AUDIO FILE OR OPEN FILES";
 }
