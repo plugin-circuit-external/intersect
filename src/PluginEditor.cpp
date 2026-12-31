@@ -783,7 +783,7 @@ void IntersectEditor::openFileDialog()
         "Open Audio or Preset",
         browser.getCurrentFolder(),
        #if INTERSECT_WEBCLAP
-        "*.wav;*.ogg;*.aiff;*.aif;*.flac;*.mp3;*.intersectstyle;*" + juce::String (AppFiles::kPresetExtension));
+        "*.wav;*.aiff;*.aif;*.flac;*.mp3;*.intersectstyle;*" + juce::String (AppFiles::kPresetExtension));
        #else
         "*.wav;*.ogg;*.aiff;*.aif;*.flac;*.mp3;*.rx2;*" + juce::String (AppFiles::kPresetExtension));
        #endif

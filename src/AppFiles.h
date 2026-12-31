@@ -14,8 +14,8 @@ constexpr const char* kPresetExtension = ".intersectpreset";
 inline bool isSupportedAudioExtension (const juce::String& extension)
 {
     const auto ext = extension.toLowerCase();
-    if (ext == ".rx2")
-        return ! INTERSECT_WEBCLAP;   // built without VelociLoops
+    if (ext == ".rx2" || ext == ".ogg")
+        return ! INTERSECT_WEBCLAP;   // built without VelociLoops and Ogg Vorbis
     return ext == ".wav" || ext == ".ogg" || ext == ".aiff"
         || ext == ".aif" || ext == ".flac" || ext == ".mp3";
 }
