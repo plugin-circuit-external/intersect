@@ -3,6 +3,8 @@ description = "Sampler that slices, with time stretching for every slice"
 authors = ["tucktuckg00se"]
 license = "GPL-3.0-only"
 notice = "It is not an official build."
+check_state = "wclap/check-state.bin" # silent without a sample
+check_note = 36
 
 [upstream]
 repository = "https://github.com/tucktuckg00se/INTERSECT"
