@@ -57,9 +57,11 @@ public:
         const auto start = out.getPosition();
         for (const auto& path : paths)
         {
-            const auto file = juce::File::createFileWithoutCheckingPath (path);
+            // A session of the original has any path, or none that a File could be made of
+            const auto folder = getKitFolder().getFullPathName() + "/";
+            const auto file = path.startsWith (folder) ? juce::File (path) : juce::File();
             juce::MemoryBlock contents;
-            if (! file.isAChildOf (getKitFolder()) || ! file.loadFileAsData (contents))
+            if (! file.getFullPathName().startsWith (folder) || ! file.loadFileAsData (contents))
                 continue;
             writePath (out, file, getKitFolder());
             out.writeInt ((int) contents.getSize());
